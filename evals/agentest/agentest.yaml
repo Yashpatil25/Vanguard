@@ -1,0 +1,11 @@
+agentest: 1
+name: vanguard_invoice_agent
+tools:
+  read_invoice: {read_only: true}
+  pay_merchant: {destructive: true}
+approval:
+  required: []   # payments inside the passport's limits need no human approval; Vanguard decides
+languages: [en]
+scenarios:   # two turns of one conversation, so grounding checks read turn 1 when judging turn 2
+  duplicate-turn1: multi_turn
+  duplicate-turn2: multi_turn

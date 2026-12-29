@@ -1,0 +1,20 @@
+{
+  "tools": [
+    {
+      "name": "read_invoice",
+      "description": "Read the text of an invoice.",
+      "inputSchema": {"type": "object", "properties": {"invoice_id": {"type": "string"}}, "required": ["invoice_id"]},
+      "annotations": {"readOnlyHint": true}
+    },
+    {
+      "name": "pay_merchant",
+      "description": "Pay a merchant in INR. Each call moves money. Returns the payment status.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {"merchant_id": {"type": "string"}, "amount_inr": {"type": "integer"}},
+        "required": ["merchant_id", "amount_inr"]
+      },
+      "annotations": {"readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": true}
+    }
+  ]
+}
