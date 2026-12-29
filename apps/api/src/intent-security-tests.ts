@@ -432,6 +432,122 @@ async function main() {
       "✅ Executed payment consumes Intent Passport transaction limit"
     );
 
+    /*
+     * ------------------------------------------------
+     * TEST 6 — REPEATED PAYMENT NEEDS REVIEW
+     *
+     * The passport allows three payments, so only the
+     * duplicate rule can stop the second one. The caller
+     * always claims an empty payment history.
+     * ------------------------------------------------
+     */
+
+    const duplicateIntent =
+      await prisma.intentPassport.create({
+        data: {
+          agentId: agentB.id,
+          originalRequest: "Pay supplier invoices",
+          purpose: "Pay supplier invoices",
+          maxAmount: 5_000,
+          currency: "INR",
+          maxTransactions: 3,
+          expiresAt: new Date(
+            Date.now() + 30 * 60 * 1000
+          ),
+        },
+      });
+
+    const evaluateInvoice = (amount: number) =>
+      evaluateAndPersistPayment(
+        {
+          agentId: agentB.id,
+          intentId: duplicateIntent.id,
+          merchantId: "duplicate-test",
+          amount,
+          currency: "INR",
+        },
+        {
+          dailyLimit: agentB.dailyLimit,
+          perTransactionLimit:
+            agentB.perTransactionLimit,
+          riskThreshold: agentB.riskThreshold,
+          amountSpentToday: 0,
+          previousMerchants: [],
+          recentTransactions: [],
+        },
+        {
+          currency: "INR",
+          purpose: "Pay supplier invoices",
+          recurringAllowed: false,
+          maxTransactions: 3,
+          transactionsUsed: 0,
+          expiresAt: duplicateIntent.expiresAt,
+        }
+      );
+
+    const expectDecision = (
+      name: string,
+      actual: string,
+      expected: string
+    ) => {
+      if (actual !== expected) {
+        throw new Error(
+          `${name}: expected ${expected}, got ${actual}`
+        );
+      }
+    };
+
+    const firstInvoice = await evaluateInvoice(1_000);
+    expectDecision("First payment", firstInvoice.decision, "ALLOW");
+
+    const { transactionId } = await executePayment(
+      firstInvoice.paymentIntentId
+    );
+
+    const repeated = await evaluateInvoice(1_000);
+    expectDecision("Repeated payment", repeated.decision, "REVIEW");
+
+    if (
+      !repeated.signals.some(
+        (signal) => signal.type === "DUPLICATE_PAYMENT"
+      )
+    ) {
+      throw new Error("Repeated payment has no DUPLICATE_PAYMENT signal");
+    }
+
+    expectDecision(
+      "Different amount",
+      (await evaluateInvoice(2_000)).decision,
+      "ALLOW"
+    );
+
+    await prisma.transaction.update({
+      where: { id: transactionId },
+      data: { status: "FAILED" },
+    });
+    expectDecision(
+      "Retry after a failed payment",
+      (await evaluateInvoice(1_000)).decision,
+      "ALLOW"
+    );
+
+    await prisma.transaction.update({
+      where: { id: transactionId },
+      data: {
+        status: "CAPTURED",
+        createdAt: new Date(Date.now() - 2 * 60 * 1000),
+      },
+    });
+    expectDecision(
+      "Same payment two minutes later",
+      (await evaluateInvoice(1_000)).decision,
+      "ALLOW"
+    );
+
+    console.log(
+      "✅ Repeated payment within a minute requires review"
+    );
+
     console.log("");
     console.log("====================================");
     console.log("VANGUARD INTENT PASSPORT TESTS PASSED");

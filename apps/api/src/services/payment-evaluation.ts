@@ -60,9 +60,45 @@ const authoritativeIntent: IntentContext = {
   expiresAt: storedIntent.expiresAt,
 };
 
+  // Payment history comes from the database, never from the caller.
+  // One hour is the longest window any risk rule looks at.
+  const recentTransactions = await prisma.transaction.findMany({
+    where: {
+      paymentIntent: {
+        agentId: payment.agentId,
+      },
+      status: {
+        notIn: ["FAILED", "CANCELLED", "REFUNDED"],
+      },
+      createdAt: {
+        gte: new Date(Date.now() - 60 * 60 * 1000),
+      },
+    },
+    select: {
+      amount: true,
+      createdAt: true,
+      paymentIntent: {
+        select: {
+          merchantId: true,
+        },
+      },
+    },
+  });
+
   const result = evaluatePayment(
     payment,
-    agent,
+    {
+      ...agent,
+      recentTransactions: recentTransactions.map(
+        ({ amount, createdAt, paymentIntent }) => ({
+          amount,
+          createdAt,
+          ...(paymentIntent.merchantId !== null && {
+            merchantId: paymentIntent.merchantId,
+          }),
+        })
+      ),
+    },
     authoritativeIntent
   );
 
