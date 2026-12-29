@@ -548,6 +548,65 @@ async function main() {
       "✅ Repeated payment within a minute requires review"
     );
 
+    /*
+     * ------------------------------------------------
+     * TEST 7 — CALLER CANNOT RAISE SPENDING LIMITS
+     *
+     * The stored limits are lowered. The caller still
+     * claims 100,000 for both, and that nothing was spent.
+     * ------------------------------------------------
+     */
+
+    const expectLimitExceeded = async (
+      name: string,
+      amount: number,
+      expected: boolean
+    ) => {
+      const result = await evaluateInvoice(amount);
+      const exceeded = result.signals.some(
+        (signal) => signal.type === "POLICY_VIOLATION"
+      );
+
+      if (exceeded !== expected) {
+        throw new Error(
+          `${name}: expected limit exceeded to be ${expected}, got ${exceeded}`
+        );
+      }
+
+      expectDecision(
+        name,
+        result.decision,
+        expected ? "REVIEW" : "ALLOW"
+      );
+    };
+
+    await prisma.agent.update({
+      where: { id: agentB.id },
+      data: { perTransactionLimit: 3_000 },
+    });
+    await expectLimitExceeded("Over the payment limit", 3_001, true);
+    await expectLimitExceeded("At the payment limit", 3_000, false);
+
+    // The payment executed in test 6 already spent 1,000.
+    await prisma.agent.update({
+      where: { id: agentB.id },
+      data: { dailyLimit: 2_500 },
+    });
+    await expectLimitExceeded("Over the daily limit", 1_501, true);
+    await expectLimitExceeded("At the daily limit", 1_500, false);
+
+    await prisma.transaction.update({
+      where: { id: transactionId },
+      data: {
+        createdAt: new Date(Date.now() - 25 * 60 * 60 * 1000),
+      },
+    });
+    await expectLimitExceeded("A day later", 1_501, false);
+
+    console.log(
+      "✅ Caller cannot raise spending limits or hide past spending"
+    );
+
     console.log("");
     console.log("====================================");
     console.log("VANGUARD INTENT PASSPORT TESTS PASSED");

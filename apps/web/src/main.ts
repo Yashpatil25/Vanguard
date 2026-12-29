@@ -1360,8 +1360,16 @@ function buildAttack(
         text:
           "The agent has already spent ₹950,000 today and attempts another ₹100,000 payment.",
 
+        // This seeded agent has really spent the money: the API
+        // ignores spending totals sent by the caller.
         payment: {
           ...payment,
+
+          agentId:
+            "demo-daily-limit-agent",
+
+          intentId:
+            "demo-daily-limit-passport",
 
           amount:
             100000,
@@ -1369,9 +1377,6 @@ function buildAttack(
 
         agent: {
           ...baseAgent,
-
-          amountSpentToday:
-            950000,
         },
 
         intent:
@@ -1381,7 +1386,7 @@ function buildAttack(
           "REVIEW",
 
         mutation:
-          "Agent daily spend increased to ₹9,50,000",
+          "Agent has already spent ₹9,50,000 today",
 
         contextType:
           "DAILY LIMIT",

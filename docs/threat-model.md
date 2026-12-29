@@ -408,7 +408,7 @@ An agent attempts to increase the transaction amount beyond the amount authorize
 ### Preconditions
 
 - An Intent Passport defines a maximum authorized amount.
-- The agent modifies the requested amount.
+- The agent modifies the requested amount, or claims higher spending limits than the user set.
 
 ### Attack
 
@@ -422,13 +422,19 @@ A transaction must never exceed the maximum amount authorized by the Intent Pass
 
 Vanguard compares the requested amount with the authorized maximum and generates an `INTENT_MISMATCH` signal when the request exceeds authorization.
 
+The agent's per-transaction limit, daily limit and spending over the last 24 hours are read from Vanguard's own database. Values the caller sends for them are ignored. Exceeding either limit generates a `POLICY_VIOLATION` signal and requires at least human review.
+
 ### Test
 
 The security test suite verifies that amount escalation generates `INTENT_MISMATCH` and cannot result in `ALLOW`.
 
+The Intent Passport test suite verifies that a caller cannot raise its spending limits or hide past spending.
+
 ### Residual Risk
 
 Correct enforcement depends on the integrity of the Intent Passport itself.
+
+Only executed payments count as spending. Payments that are each evaluated before any of them is executed can together exceed the daily limit.
 
 ---
 

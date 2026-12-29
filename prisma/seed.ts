@@ -33,6 +33,56 @@ const user = await prisma.user.create({
   },
 });
 
+  // Agent for the "daily limit" demo scenario: 950,000 of its 1,000,000 is
+  // already spent. Created first, because the demo loads the newest agent.
+  await prisma.agent.create({
+    data: {
+      id: "demo-daily-limit-agent",
+      userId: user.id,
+      name: "Daily Limit Demo Agent",
+      dailyLimit: 1_000_000,
+      perTransactionLimit: 500_000,
+      intents: {
+        create: {
+          id: "demo-daily-limit-passport",
+          originalRequest: "Buy headphones from an online merchant",
+          purpose: "Buy headphones",
+          category: "electronics",
+          maxAmount: 500_000,
+          maxTransactions: 3,
+          expiresAt: new Date(Date.now() + 30 * 60 * 1000),
+        },
+      },
+    },
+  });
+
+  const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
+
+  for (const amount of [475_000, 475_000]) {
+    await prisma.paymentIntent.create({
+      data: {
+        agentId: "demo-daily-limit-agent",
+        intentId: "demo-daily-limit-passport",
+        merchantId: "merchant_battlebox",
+        merchantName: "Battlebox Electronics",
+        amount,
+        category: "electronics",
+        purpose: "Buy headphones",
+        status: "APPROVED",
+        decision: "ALLOW",
+        createdAt: twoHoursAgo,
+        transaction: {
+          create: {
+            amount,
+            status: "CAPTURED",
+            provider: "SIMULATOR",
+            createdAt: twoHoursAgo,
+          },
+        },
+      },
+    });
+  }
+
   // Create test agent
   const agent = await prisma.agent.create({
     data: {

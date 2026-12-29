@@ -20,6 +20,9 @@ export async function evaluateAndPersistPayment(
     where: {
       id: payment.intentId,
     },
+    include: {
+      agent: true,
+    },
   });
 
   if (!storedIntent) {
@@ -60,9 +63,10 @@ const authoritativeIntent: IntentContext = {
   expiresAt: storedIntent.expiresAt,
 };
 
-  // Payment history comes from the database, never from the caller.
-  // One hour is the longest window any risk rule looks at.
-  const recentTransactions = await prisma.transaction.findMany({
+  // Limits, spending and payment history come from the database, never from
+  // the caller. The daily limit covers the last 24 hours.
+  const now = Date.now();
+  const transactionsToday = await prisma.transaction.findMany({
     where: {
       paymentIntent: {
         agentId: payment.agentId,
@@ -71,7 +75,7 @@ const authoritativeIntent: IntentContext = {
         notIn: ["FAILED", "CANCELLED", "REFUNDED"],
       },
       createdAt: {
-        gte: new Date(Date.now() - 60 * 60 * 1000),
+        gte: new Date(now - 24 * 60 * 60 * 1000),
       },
     },
     select: {
@@ -89,15 +93,26 @@ const authoritativeIntent: IntentContext = {
     payment,
     {
       ...agent,
-      recentTransactions: recentTransactions.map(
-        ({ amount, createdAt, paymentIntent }) => ({
+      dailyLimit: storedIntent.agent.dailyLimit,
+      perTransactionLimit: storedIntent.agent.perTransactionLimit,
+      riskThreshold: storedIntent.agent.riskThreshold,
+      amountSpentToday: transactionsToday.reduce(
+        (sum, { amount }) => sum + amount,
+        0
+      ),
+      // One hour is the longest window any risk rule looks at.
+      recentTransactions: transactionsToday
+        .filter(
+          ({ createdAt }) =>
+            now - createdAt.getTime() <= 60 * 60 * 1000
+        )
+        .map(({ amount, createdAt, paymentIntent }) => ({
           amount,
           createdAt,
           ...(paymentIntent.merchantId !== null && {
             merchantId: paymentIntent.merchantId,
           }),
-        })
-      ),
+        })),
     },
     authoritativeIntent
   );
