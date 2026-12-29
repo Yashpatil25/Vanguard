@@ -519,13 +519,19 @@ Vanguard checks for an existing transaction before execution.
 
 Duplicate execution is rejected.
 
+A new request that repeats a payment to the same merchant for the same amount within one minute requires human review. Vanguard reads the agent's recent transactions from its own database and ignores any history the caller sends.
+
 ### Test
 
 The API security test suite verifies that duplicate execution is rejected and does not create another transaction.
 
+The Intent Passport test suite verifies that a repeated payment requires review.
+
 ### Residual Risk
 
 Distributed concurrent requests require atomic database-level protection in addition to application-level checks.
+
+Repeats are only compared with executed payments. Two identical requests that are both evaluated before either is executed are not flagged.
 
 ---
 
